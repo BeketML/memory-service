@@ -16,7 +16,7 @@ This service solves that problem:
 - **Facts change, history stays.** A new fact replaces the old one. The old one is kept, with links in both directions.
 - **One current value.** A database index guarantees that a user has only one active value for each fact.
 - **Hybrid search.** Dense vectors find the meaning, BM25 finds exact words, and ColBERT orders the results.
-- **Token budget.** The context starts with the most important facts and is limited to the requested size.
+- **Token budget.** The context starts with the most important facts and stays within the requested size.
 - **No delay for reads.** When `POST /turns` returns, the new facts are ready for recall.
 
 ## Example
@@ -95,7 +95,7 @@ CREATE UNIQUE INDEX uniq_active_scalar_fact ON memories (user_id, key)
 | Priority | Source | Content |
 |---|---|---|
 | 1 | PostgreSQL | Active facts and preferences, at most half of the budget |
-| 2 | Qdrant | Memories relevant to the query, without weak matches |
+| 2 | Qdrant | Memories relevant to the query, best matches first |
 | 3 | PostgreSQL | The last three turns of the session, if there is space |
 
 Complex questions, such as "What city does the user with the dog named Biscuit live in?", are first divided into simpler queries.
@@ -109,7 +109,9 @@ git clone https://github.com/BeketML/memory-service.git
 cd memory-service
 cp .env.example .env          # set OPENAI_API_KEY
 docker compose up -d --build  # the first build downloads the search models
-curl localhost:8080/health    # {"status": "ok"}
+
+# wait for the migrations and the models, then print {"status": "ok"}
+curl --retry 30 --retry-delay 2 --retry-all-errors localhost:8080/health
 ```
 
 Interactive API documentation: <http://localhost:8080/docs>.
@@ -135,7 +137,7 @@ Interactive API documentation: <http://localhost:8080/docs>.
 | `LLM_PROVIDER` | `openai` | `openai`, `anthropic` or `ollama` |
 | `LLM_MODEL` | `gpt-4o` | Model for extraction |
 | `MEMORY_AUTH_TOKEN` | | If set, requests need `Authorization: Bearer <token>` |
-| `RELEVANCE_FLOOR` | `0.3` | Minimum score of a search result |
+| `RELEVANCE_FLOOR` | `0.3` | Minimum raw ColBERT score of a memory in `/recall` |
 | `TIER1_BUDGET_FRACTION` | `0.5` | Part of the budget for stable facts |
 
 All settings: [`src/config.py`](src/config.py) and [`.env.example`](.env.example).
@@ -204,6 +206,7 @@ More details: [design document](docs/memory-service-design.md), [database schema
 
 - The quality depends on the language model. If one message contains many facts, the model can miss some of them.
 - `POST /turns` waits for the language model, so it can take seconds.
+- The ColBERT score is a sum over the words of the query, not a value from 0 to 1. The default relevance floor removes only very weak matches.
 - One shared token protects the whole API. The service does not check that a caller can read a specific `user_id`.
 - The keys are free text from the model. Two different keys for the same fact create two memories.
 

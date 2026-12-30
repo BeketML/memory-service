@@ -26,8 +26,8 @@ CREATE TYPE memory_type AS ENUM ('fact', 'preference', 'opinion', 'event');
 |---|---|---|---|
 | `fact` | Objective, verifiable state about the user (employer, city, pet). | Supersedable (one active per key). | Tier 1 (stable) |
 | `preference` | Stable like/dislike or working style ("prefers concise answers", "vegetarian"). | Supersedable (one active per key). | Tier 1 (stable) |
-| `opinion` | Subjective stance that can drift over time ("loves TypeScript"). | Versioned arc (chain, latest active). | Tier 1/2 |
-| `event` | Time-bound occurrence ("debugged React perf on 2025-03-10"). | Append-only, never superseded. | Tier 3 (recent) |
+| `opinion` | Subjective stance that can drift over time ("loves TypeScript"). | Versioned arc (chain, latest active). | Tier 2 (relevant) |
+| `event` | Time-bound occurrence ("debugged React perf on 2025-03-10"). | A new event with the same key replaces the old one. | Tier 2 (relevant) |
 
 Using an enum (not free text) keeps `type` constrained and lets the recall layer branch on it cheaply.
 
@@ -51,7 +51,7 @@ The top-level owner of all memory. Created lazily on first turn (idempotent upse
 
 ### Table: `sessions`
 
-A conversation thread. Many sessions per user. Turns belong to a session; user-scoped memories may outlive any single session.
+A conversation thread. Many sessions per user. Turns belong to a session. Memories are visible in all sessions of the user, but deleting a session also deletes the memories from its turns.
 
 | Column | Type | Null | Default | Key | Description |
 |---|---|---|---|---|---|
@@ -125,9 +125,9 @@ Structured knowledge derived from turns. Append-only except for `active` / `supe
 
 ---
 
-### Table: `memory_relations` (optional / future)
+### Table: `memory_relations` (idea, not created)
 
-Explicit entity links for advanced multi-hop. **Not required for v1** — multi-hop within one user is solved by retrieving multiple active facts and letting the recall assembler connect them.
+Explicit entity links for advanced multi-hop. **The migrations do not create this table** — multi-hop within one user is solved by retrieving multiple active facts and letting the recall assembler connect them.
 
 | Column | Type | Null | Default | Key | Description |
 |---|---|---|---|---|---|
@@ -148,7 +148,7 @@ Explicit entity links for advanced multi-hop. **Not required for v1** — multi-
 | `users → turns` | 1 : N | CASCADE |
 | `users → memories` | 1 : N | CASCADE |
 | `sessions → turns` | 1 : N | CASCADE |
-| `sessions → memories` | 1 : N | SET NULL (keep cross-session facts) |
+| `sessions → memories` | 1 : N | SET NULL, but the row is deleted through its turn |
 | `turns → memories` | 1 : N | CASCADE |
 | `memories → memories` (supersedes) | 1 : 0..1 | SET NULL |
 | `memories → memory_relations` | 1 : N | CASCADE |
@@ -281,15 +281,20 @@ sequenceDiagram
         else same value restated
             API->>PG: UPDATE confidence, updated_at
         else contradiction / correction
+            API->>PG: UPDATE old (active=false)
             API->>PG: INSERT new (active=true, supersedes=old)
-            API->>PG: UPDATE old (active=false, superseded_by=new)
+            API->>PG: UPDATE old (superseded_by=new)
         end
+    end
+    API->>PG: COMMIT
+
+    loop per new memory
+        API->>QD: patch old point (active=false)
         API->>Emb: embed(canonical_text)
         Emb-->>API: dense + sparse + colbert
-        API->>QD: upsert point(active=true); patch old point(active=false)
+        API->>QD: upsert point (active=true)
+        API->>PG: is the memory still active?
     end
-
-    API->>PG: COMMIT
     API-->>C: 201 {id: turn_id}
 ```
 
@@ -309,10 +314,10 @@ flowchart TD
     G -- no --> I[INSERT new fact<br/>active=true, supersedes=old]
     H --> J[UPDATE old<br/>active=false, superseded_by=new, valid_to=now]
     I --> J
-    D --> K[embed + upsert to Qdrant]
-    F --> K
+    D --> K[after commit:<br/>embed + upsert to Qdrant]
     J --> K
-    K --> L([done])
+    F --> L([done])
+    K --> L
 ```
 
 ---
@@ -344,7 +349,7 @@ sequenceDiagram
     QD-->>API: Tier 2 (ranked memories + scores)
     API->>API: drop results below relevance floor
 
-    API->>PG: SELECT recent events/turns WHERE session_id
+    API->>PG: SELECT last 3 turns WHERE session_id
     PG-->>API: Tier 3 (recent context)
 
     API->>API: assemble under max_tokens (T1 -> T2 -> T3),<br/>dedup, format markdown, build citations
@@ -361,7 +366,7 @@ flowchart TD
     B --> C{fits in ~50% budget?}
     C -- add greedily --> D[append fact, subtract tokens]
     D --> C
-    C -- next tier --> E[Tier 2: query-relevant<br/>sorted by rerank x confidence]
+    C -- next tier --> E[Tier 2: query-relevant<br/>sorted by ColBERT score]
     E --> F{budget left & above floor?}
     F -- yes --> G[append, dedup by key, subtract]
     G --> F
@@ -440,10 +445,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    A[PG writes in txn] --> B{Qdrant upsert ok?}
-    B -- yes --> C[PG COMMIT] --> D[201 Created]
-    B -- no --> E[PG ROLLBACK] --> F[5xx error]
-    F -.-> G[/admin/reindex rebuilds<br/>Qdrant from PG/]
+    A[PG writes in txn] --> B[PG COMMIT] --> C{Qdrant upsert ok?}
+    C -- yes --> D[201 Created]
+    C -- no --> E[log a warning] --> D
+    E -.-> G["/admin/reindex fills<br/>Qdrant from PG"]
 ```
 
-Qdrant is written inside the request, before the response. A Qdrant failure rolls back Postgres, so the two stores never silently diverge; `/admin/reindex` can rebuild the index from the source of truth at any time.
+PostgreSQL is committed first, so Qdrant never contains a memory that PostgreSQL rolled back. If Qdrant or the embedding API fails, the facts are safe in PostgreSQL and `/recall` still returns the stable ones. `/admin/reindex` repairs the index.

@@ -10,7 +10,7 @@ from src.extraction.llm import call_llm
 from src.extraction.parser import Candidate, make_fallback_candidate, parse_candidates
 from src.extraction.prompts import EXTRACTION_SYSTEM, EXTRACTION_USER_TEMPLATE
 from src.retrieval.embedder import embed
-from src.retrieval.qdrant import build_payload, patch_payload, upsert_memory
+from src.retrieval.qdrant import build_payload, delete_by_filter, patch_payload, upsert_memory
 from src.storage.postgres.database import get_session
 from src.storage.postgres.repos import memories as mem_repo
 from src.storage.postgres.repos import sessions as sess_repo
@@ -151,5 +151,14 @@ async def _index_memory(
             created_at=datetime.now(UTC),
         )
         await upsert_memory(memory_id, embedding, payload)
+
+        # Another request could replace or delete this memory during the embedding
+        # call. Then its own index update found no point, so repeat it here.
+        async with get_session() as session:
+            still_active = await mem_repo.is_active(session, memory_id)
+        if still_active is None:
+            await delete_by_filter({"memory_id": memory_id})
+        elif not still_active:
+            await patch_payload(memory_id, {"active": False})
     except Exception as exc:
         logger.warning("Failed to index memory %s, run /admin/reindex: %s", memory_id, exc)

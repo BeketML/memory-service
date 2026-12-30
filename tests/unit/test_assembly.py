@@ -10,15 +10,16 @@ def one_token_per_word(monkeypatch):
 
 
 def fact(key, words):
-    return {"key": key, "canonical_text": "w " * words}
+    return {"key": key, "canonical_text": " ".join(["w"] * words)}
 
 
 def memory(key, score, words=2):
-    return {"key": key, "score": score, "canonical_text": "w " * words}
+    return {"key": key, "score": score, "canonical_text": " ".join(["w"] * words)}
 
 
 def test_stable_facts_use_at_most_half_of_the_budget():
-    selected, _, _ = tiers.assemble_context([fact("a", 4), fact("b", 4)], [], [], max_tokens=10)
+    # The title has 6 words, a line has a dash and the text: 6 + 5 fits in 12, one more line does not.
+    selected, _, _ = tiers.assemble_context([fact("a", 4), fact("b", 4)], [], [], max_tokens=24)
     assert [f["key"] for f in selected] == ["a"]
 
 
@@ -29,10 +30,13 @@ def test_low_scores_and_duplicates_are_dropped():
     assert [m["key"] for m in selected] == ["pet"]
 
 
-def test_recent_turns_get_only_the_remaining_budget():
-    turns = [{"raw_text": "one two three"}]
-    assert tiers.assemble_context([], [memory("a", 0.9, 8)], turns, max_tokens=10)[2] == []
-    assert tiers.assemble_context([], [memory("a", 0.9, 5)], turns, max_tokens=10)[2] == turns
+@pytest.mark.parametrize("max_tokens", range(5, 80, 5))
+def test_context_never_exceeds_the_budget(max_tokens):
+    facts = [{**fact(f"f{n}", 3), "updated_at": "2025-03-15"} for n in range(5)]
+    memories = [memory(f"m{n}", 0.9, 4) for n in range(5)]
+    turns = [{"raw_text": "one two three", "turn_ts": "2025-03-15"}]
+    context = format_context(*tiers.assemble_context(facts, memories, turns, max_tokens))
+    assert len(context.split()) <= max_tokens
 
 
 def test_empty_input_gives_empty_context():

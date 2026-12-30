@@ -46,6 +46,8 @@ def events(monkeypatch):
     monkeypatch.setattr(ingest, "embed", AsyncMock())
     monkeypatch.setattr(ingest, "upsert_memory", upsert)
     monkeypatch.setattr(ingest, "patch_payload", patch)
+    monkeypatch.setattr(ingest, "delete_by_filter", AsyncMock())
+    monkeypatch.setattr(ingest.mem_repo, "is_active", AsyncMock(return_value=True))
     memory = {"type": "fact", "key": "location.city", "value": "Berlin"}
     monkeypatch.setattr(ingest, "call_llm", AsyncMock(return_value=json.dumps({"memories": [memory]})))
     return log
@@ -53,7 +55,19 @@ def events(monkeypatch):
 
 async def test_index_is_updated_after_the_commit(events):
     assert await ingest.ingest_turn(**TURN) == "turn-1"
-    assert events == ["commit", "commit", ("patch", "old", {"active": False}), ("index", "new", "turn-1")]
+    assert events[:4] == ["commit", "commit", ("patch", "old", {"active": False}), ("index", "new", "turn-1")]
+
+
+async def test_memory_that_was_replaced_during_embedding_is_hidden(events, monkeypatch):
+    monkeypatch.setattr(ingest.mem_repo, "is_active", AsyncMock(return_value=False))
+    await ingest.ingest_turn(**TURN)
+    assert events[-1] == ("patch", "new", {"active": False})
+
+
+async def test_memory_that_was_deleted_during_embedding_is_removed(events, monkeypatch):
+    monkeypatch.setattr(ingest.mem_repo, "is_active", AsyncMock(return_value=None))
+    await ingest.ingest_turn(**TURN)
+    ingest.delete_by_filter.assert_awaited_once_with({"memory_id": "new"})
 
 
 async def test_index_failure_does_not_lose_the_turn(events, monkeypatch):

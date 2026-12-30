@@ -156,6 +156,11 @@ async def set_superseded_by(
     )
 
 
+async def is_active(session: AsyncSession, memory_id: str) -> Optional[bool]:
+    """Return None if the memory does not exist."""
+    return await session.scalar(select(Memory.active).where(Memory.id == uuid.UUID(memory_id)))
+
+
 async def bump_confidence(
     session: AsyncSession,
     memory_id: str,
