@@ -12,6 +12,7 @@
 - `DELETE /sessions/{id}` deleted memories in PostgreSQL but not in the index, so `/recall` could return deleted facts.
 - Deletion returned success when the index still contained the data. It now returns `503`.
 - `/admin/reindex` lost the creation time of memories. It also reports the number of failures now.
+- An empty query, session ID or message list caused a `500` error instead of `400`.
 - Error responses contained internal exception text.
 - The bearer token is compared in constant time.
 
