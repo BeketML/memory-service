@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, HTTPException
 
 from src.schemas.turns import TurnRequest, TurnResponse
 from src.services.ingest import ingest_turn
@@ -26,4 +25,4 @@ async def post_turn(body: TurnRequest) -> TurnResponse:
         return TurnResponse(id=turn_id)
     except Exception as exc:
         logger.exception("Failed to ingest turn: %s", exc)
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail="Service temporarily unavailable") from exc

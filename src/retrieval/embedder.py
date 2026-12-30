@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import Optional
 
 from src.config import settings
 
@@ -37,7 +36,7 @@ def _load_local_models() -> None:
     global _sparse_model, _colbert_model
     if _sparse_model is not None:
         return
-    from fastembed import SparseTextEmbedding, LateInteractionTextEmbedding
+    from fastembed import LateInteractionTextEmbedding, SparseTextEmbedding
 
     logger.info("Loading local embedding models (sparse=%s, colbert=%s)...",
                 settings.sparse_model, settings.colbert_model)

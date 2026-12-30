@@ -1,4 +1,4 @@
-name: Higgsfield AI Memory Service
+name: memory-service
 services:
   postgres:
     image: postgres:16-alpine
@@ -19,13 +19,13 @@ services:
   # To use your own Qdrant, set QDRANT_URL in .env and run:
   #   docker compose up -d postgres app    (skip the qdrant service)
   qdrant:
-    image: qdrant/qdrant:v1.9.2
+    image: qdrant/qdrant:v1.13.4   # the Query API and multivectors need 1.10 or later
     ports:
       - "6334:6333"   # expose on 6334 to avoid colliding with a local Qdrant on 6333
     volumes:
       - qdata:/qdrant/storage
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/healthz | grep -q ok || exit 1"]
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/6333'"]  # the image has no wget
       interval: 5s
       timeout: 5s
       retries: 20

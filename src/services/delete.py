@@ -14,11 +14,9 @@ async def delete_session(session_id: str) -> None:
     async with get_session() as session:
         await sess_repo.delete_session(session, session_id)
 
-    # Remove Qdrant points sourced from this session.
-    # Memories are user-scoped in PG (session_id SET NULL on cascade), so the
-    # PG rows survive; we mirror that by keeping the Qdrant points too — only
-    # the session row and its turns are gone. No Qdrant delete needed here.
-    # (Points remain active=true and are still findable via user_id filter.)
+    # PostgreSQL also deletes the memories that came from the turns of this session
+    # (memories.source_turn has ON DELETE CASCADE). The index must do the same.
+    await delete_by_filter({"session_id": session_id})
 
     logger.info("Deleted session %s", session_id)
 
@@ -27,9 +25,8 @@ async def delete_user(user_id: str) -> None:
     async with get_session() as session:
         await user_repo.delete_user(session, user_id)
 
-    try:
-        await delete_by_filter({"user_id": user_id})
-    except Exception as exc:
-        logger.warning("Qdrant delete for user %s failed: %s", user_id, exc)
+    # No error handling here: if the index still holds the user's memories, the
+    # caller must not get a success. The operation is idempotent, so it can retry.
+    await delete_by_filter({"user_id": user_id})
 
     logger.info("Deleted user %s", user_id)

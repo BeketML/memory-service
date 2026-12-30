@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
-
 from src.assembly.budget import count_tokens
 from src.config import settings
 
@@ -11,7 +9,7 @@ def assemble_context(
     tier2_memories: list[dict],
     tier3_recent: list[dict],
     max_tokens: int,
-    relevance_floor: float = None,
+    relevance_floor: float | None = None,
 ) -> tuple[list[dict], list[dict], list[dict]]:
     """Greedy token-budget assembly.
 

@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     await init_qdrant()
     logger.info("Qdrant ready")
     await load_models()
-    logger.info("BGE-M3 embedding models loaded")
+    logger.info("Embedding models loaded")
     logger.info("Memory Service ready on port 8080")
     yield
     logger.info("Shutting down...")

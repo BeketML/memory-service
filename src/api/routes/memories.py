@@ -41,4 +41,4 @@ async def get_memories(user_id: str) -> MemoriesResponse:
         return MemoriesResponse(memories=items)
     except Exception as exc:
         logger.exception("Failed to get memories for user %s: %s", user_id, exc)
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail="Service temporarily unavailable") from exc
