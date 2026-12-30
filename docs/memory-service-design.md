@@ -1,6 +1,8 @@
 # Memory Service — Design Document
 
-> AI agent memory service for the Higgsfield engineering challenge.
+> The original design document. It explains the ideas behind the service.
+>
+> **The implementation is different in one point.** The design planned one local model, BGE-M3, for all vectors. The code uses OpenAI `text-embedding-3-small` (dense, 1536-d), local BM25 (sparse) and local ColBERT v2 (128-d per token). The [README](../README.md) describes the current state.
 > Ingests conversation turns → extracts structured knowledge → answers recall queries.
 
 ---

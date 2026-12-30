@@ -95,7 +95,7 @@ Structured knowledge derived from turns. Append-only except for `active` / `supe
 |---|---|---|---|---|---|
 | `id` | `UUID` | NO | `gen_random_uuid()` | PK | Memory id (= Qdrant point id). |
 | `user_id` | `TEXT` | YES | — | FK→`users` (CASCADE) | Owner; memories are user-scoped. |
-| `session_id` | `TEXT` | YES | — | FK→`sessions` (ON DELETE SET NULL) | Provenance session; nulled if session deleted but fact kept. |
+| `session_id` | `TEXT` | YES | — | FK→`sessions` (ON DELETE SET NULL) | Provenance session. |
 | `source_turn` | `UUID` | YES | — | FK→`turns` (CASCADE) | The turn this was extracted from. |
 | `type` | `memory_type` | NO | — | — | `fact` / `preference` / `opinion` / `event`. |
 | `key` | `TEXT` | NO | — | — | **Normalized topic** (`employment.employer`, `location.city`, `pet.name`). The contradiction-detection primitive. |
@@ -231,7 +231,7 @@ erDiagram
 
 ## Part 3 — Per-endpoint logic diagrams (Mermaid)
 
-Participants used in sequence diagrams: **Client**, **API**, **PG** (PostgreSQL), **LLM** (extraction), **M3** (BGE-M3 embeddings), **QD** (Qdrant).
+Participants used in sequence diagrams: **Client**, **API**, **PG** (PostgreSQL), **LLM** (extraction), **Emb** (embedding models), **QD** (Qdrant).
 
 ---
 
@@ -259,7 +259,7 @@ sequenceDiagram
     participant API
     participant PG as PostgreSQL
     participant LLM
-    participant M3 as BGE-M3
+    participant Emb as Embeddings
     participant QD as Qdrant
 
     C->>API: POST /turns {session, user, messages, ts}
@@ -284,8 +284,8 @@ sequenceDiagram
             API->>PG: INSERT new (active=true, supersedes=old)
             API->>PG: UPDATE old (active=false, superseded_by=new)
         end
-        API->>M3: embed(canonical_text)
-        M3-->>API: dense + sparse + colbert
+        API->>Emb: embed(canonical_text)
+        Emb-->>API: dense + sparse + colbert
         API->>QD: upsert point(active=true); patch old point(active=false)
     end
 
@@ -326,7 +326,7 @@ sequenceDiagram
     participant API
     participant LLM
     participant PG as PostgreSQL
-    participant M3 as BGE-M3
+    participant Emb as Embeddings
     participant QD as Qdrant
 
     C->>API: POST /recall {query, session, user, max_tokens}
@@ -338,8 +338,8 @@ sequenceDiagram
     API->>PG: SELECT active facts/prefs WHERE user_id
     PG-->>API: Tier 1 (stable facts)
 
-    API->>M3: embed(query)
-    M3-->>API: dense + sparse + colbert
+    API->>Emb: embed(query)
+    Emb-->>API: dense + sparse + colbert
     API->>QD: hybrid query (RRF -> ColBERT rerank)<br/>filter user_id + active
     QD-->>API: Tier 2 (ranked memories + scores)
     API->>API: drop results below relevance floor
@@ -383,12 +383,12 @@ sequenceDiagram
     autonumber
     participant C as Client
     participant API
-    participant M3 as BGE-M3
+    participant Emb as Embeddings
     participant QD as Qdrant
 
     C->>API: POST /search {query, session?, user?, limit}
     API->>API: build filter from non-null scope (always active=true)
-    API->>M3: embed(query) -> dense + sparse + colbert
+    API->>Emb: embed(query) -> dense + sparse + colbert
     API->>QD: hybrid query (RRF -> ColBERT rerank), limit
     QD-->>API: ranked points + payload + scores
     API->>API: map to flat results (no prose, no budget)
@@ -421,7 +421,7 @@ sequenceDiagram
 flowchart TD
     subgraph S["DELETE /sessions/{id}"]
         A1([request]) --> A2[PG: DELETE FROM sessions WHERE session_id]
-        A2 --> A3[(cascade: turns;<br/>memories.session_id -> NULL)]
+        A2 --> A3[(cascade: turns and<br/>the memories from them)]
         A3 --> A4[QD: delete points by filter session_id<br/>sourced from this session]
         A4 --> A5([204 No Content])
     end

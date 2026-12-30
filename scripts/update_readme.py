@@ -3,7 +3,7 @@
 Usage:
     python scripts/update_readme.py
 
-Creates or replaces the '## Benchmark Results' section at the end of README.md.
+Replaces the benchmark table in README.md.
 Safe to run multiple times — only the section between the sentinel comments is modified.
 """
 from __future__ import annotations
@@ -19,10 +19,23 @@ DATA_FILE = REPO_ROOT / "benchmarks" / "latest.json"
 SECTION_START = "<!-- BENCHMARK_START -->"
 SECTION_END   = "<!-- BENCHMARK_END -->"
 
+DESCRIPTIONS = {
+    1: "Recall contains the facts that the question needs",
+    2: "A new fact replaces the old one, and the history stays",
+    3: "Questions that connect two memories, for example a pet and a city",
+    4: "Off-topic questions do not produce invented facts",
+    5: "Memories are typed rows, not raw message text",
+    6: "Memories stay after a container restart",
+    7: "Sessions of one user share memories, different users do not",
+    8: "Bad input gives a 4xx response, and the service continues to work",
+    9: "Data is available immediately after `POST /turns`",
+    10: "Status codes and response shapes of the endpoints",
+}
+
 
 def _load_data() -> dict:
     if not DATA_FILE.exists():
-        print(f"ERROR: {DATA_FILE} not found. Run pytest tests/test_benchmark.py first.")
+        print(f"ERROR: {DATA_FILE} not found. Run pytest tests/integration/test_benchmark.py first.")
         sys.exit(1)
     with open(DATA_FILE) as f:
         return json.load(f)
@@ -36,41 +49,13 @@ def _build_section(data: dict) -> str:
     lines = [
         SECTION_START,
         "",
-        "## Benchmark Results",
+        f"Last run: {run_at}. Overall: **{overall['passed']}/{overall['total']} ({overall['pct']})**.",
         "",
-        f"Last run: **{run_at}** against `http://localhost:8080`",
-        "",
-        f"### Overall score: **{overall['passed']}/{overall['total']} ({overall['pct']})**",
-        "",
-        "| # | Category | Passed | Score | Status |",
-        "|---|---|---|---|---|",
-    ]
-    for c in cats:
-        lines.append(
-            f"| {c['number']:2d} | {c['name']} | {c['passed']}/{c['total']} | {c['pct']} | {c['emoji']} |"
-        )
-
-    lines += [
-        "",
-        "#### Category descriptions (task.md §9)",
-        "",
-        "| # | Category | What is measured |",
+        "| Category | Passed | What it checks |",
         "|---|---|---|",
-        "| 1 | Recall Quality | Primary signal: does `/recall` surface facts a follow-up question depends on? |",
-        "| 2 | Fact Evolution | Contradictions detected; old fact superseded; history preserved; current fact in `/recall` |",
-        "| 3 | Multi-hop Recall | Questions connecting two separate memories (e.g. pet name + city) |",
-        "| 4 | Noise Resistance | Off-topic queries return empty context — no hallucination |",
-        "| 5 | Extraction Quality | `/memories` shows structured typed rows (not raw message chunks) |",
-        "| 6 | Persistence | Facts written before restart are recallable after `docker compose restart` |",
-        "| 7 | Cross-session Scoping | Same-user cross-session sharing works; different users are isolated |",
-        "| 8 | Robustness | Malformed input → 4xx; service stays up; unicode accepted |",
-        "| 9 | Correctness (sync) | After POST /turns returns 201, data immediately in `/recall` and `/memories` |",
-        "| 10 | Contract Compliance | All 7 endpoints return correct status codes and response shapes |",
-        "",
-        "> Run yourself: `pytest tests/test_benchmark.py -v -s`",
-        "",
-        SECTION_END,
     ]
+    lines += [f"| {c['name']} | {c['passed']}/{c['total']} | {DESCRIPTIONS.get(c['number'], '')} |" for c in cats]
+    lines += ["", SECTION_END]
     return "\n".join(lines)
 
 
