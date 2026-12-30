@@ -1,5 +1,5 @@
 /**
- * Contract tests — verifies all 7 HTTP endpoints from task.md §3:
+ * Contract tests — verifies all 7 HTTP endpoints:
  *   GET  /health
  *   POST /turns            → 201  { id }
  *   POST /recall           → 200  { context, citations[] }
@@ -241,7 +241,7 @@ test.describe('GET /users/{id}/memories', () => {
     expect(Array.isArray(body.memories)).toBe(true);
   });
 
-  test('memories have all required fields from task.md §3', async ({ request }) => {
+  test('memories have all required fields', async ({ request }) => {
     const res = await request.get(`/users/${userId}/memories`);
     const body = await res.json();
     for (const m of body.memories) {

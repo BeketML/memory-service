@@ -1,0 +1,7 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+# Type aliases such as Optional[str] are used consistently in this project.
+ignore = ["UP007", "UP042", "UP035", "UP045", "E501", "E702"]

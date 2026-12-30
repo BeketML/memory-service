@@ -1,5 +1,5 @@
 /**
- * Noise resistance tests — task.md §9
+ * Noise resistance tests
  *
  * Queries about topics the user NEVER discussed must not produce fabricated
  * memories.  The service will still surface real Tier-1 facts for known

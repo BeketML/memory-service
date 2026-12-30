@@ -1,4 +1,4 @@
-"""Restart persistence test — task.md §7.
+"""Restart persistence test
 
 Verifies that data written before a service restart is still queryable after.
 
@@ -8,10 +8,10 @@ the SKIP_RESTART_TEST=1 environment variable is set.
 
 Usage:
     # Full test (restarts the app container — ~30s):
-    pytest tests/test_restart.py -v -s
+    pytest tests/integration/test_restart.py -v -s
 
     # Skip restart (CI without Docker socket):
-    SKIP_RESTART_TEST=1 pytest tests/test_restart.py -v
+    SKIP_RESTART_TEST=1 pytest tests/integration/test_restart.py -v
 """
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ import subprocess
 import time
 import uuid
 
-import pytest
 import httpx
+import pytest
 
 BASE_URL = "http://localhost:8080"
 TIMEOUT = 90.0

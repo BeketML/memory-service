@@ -1,5 +1,5 @@
 {
-  "description": "Custom recall-quality and quality scenarios for task.md §7 custom cases",
+  "description": "Custom recall-quality and quality scenarios",
   "notes": [
     "Each scenario uses isolated user/session IDs prefixed with the scenario name.",
     "expected_facts: strings that MUST appear (case-insensitive) in /recall context.",

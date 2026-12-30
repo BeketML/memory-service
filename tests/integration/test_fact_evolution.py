@@ -11,6 +11,7 @@ Tests that the service correctly:
 from __future__ import annotations
 
 import uuid
+
 import pytest
 
 
@@ -114,7 +115,7 @@ def test_employer_history_preserved(client, user):
     if has_stripe:
         stripe_mem = next(m for m in mems if "stripe" in m["value"].lower())
         assert stripe_mem["active"] is False, (
-            f"Stripe must be inactive (superseded), got active=True"
+            "Stripe must be inactive (superseded), got active=True"
         )
 
 
@@ -199,11 +200,9 @@ def test_correction_updates_fact(client, user):
     _turn(client, user, "I work at Google.", "2025-03-01T10:00:00Z")
     _turn(client, user, "Actually, I meant I work at Microsoft, not Google. Sorry for the confusion.", "2025-03-15T10:00:00Z")
 
-    ctx = _recall(client, user, "Where does this user work?")
     # Microsoft (the correction) should appear; Google should not be the primary fact
     # The correction may or may not explicitly show "microsoft" depending on LLM extraction
     # but Google should not be the only answer
     mems = _memories(client, user)
-    all_vals = [m["value"].lower() for m in mems if m["active"]]
     # At least some update should have happened
     assert len(mems) >= 1, "No memories after correction turn"

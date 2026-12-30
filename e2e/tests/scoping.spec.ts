@@ -1,12 +1,12 @@
 /**
- * Session scoping + cross-user isolation tests — task.md §5 hard constraints
+ * Session scoping + cross-user isolation tests
  *
  * Design decision (documented in README):
  *   - Facts are USER-scoped. The same user_id across multiple sessions shares
  *     facts — this is intentional cross-session knowledge sharing.
  *   - Different user_ids are fully isolated — no fact bleed.
- *   - DELETE /sessions removes the session row and cascades to turns.
- *     Memories are user-scoped and their session_id is SET NULL — they survive.
+ *   - DELETE /sessions removes the session, its turns and the memories from them.
+ *     Memories from other sessions of the user stay.
  *   - DELETE /users cascades to all memories/turns/sessions — full wipe.
  *
  * Fixture: fixtures/custom_scenarios.json → cross_session_scoping, delete_cleanup
@@ -103,9 +103,9 @@ test.describe('Cross-user isolation', () => {
   });
 });
 
-// ── DELETE /sessions keeps user-scoped memories ───────────────────────────────
+// ── DELETE /sessions keeps the memories of other sessions ─────────────────────
 
-test.describe('DELETE /sessions — user memories survive session deletion', () => {
+test.describe('DELETE /sessions — memories of other sessions survive', () => {
   let userId: string;
   let sessToDelete: string;
   let sessToKeep: string;
@@ -131,7 +131,7 @@ test.describe('DELETE /sessions — user memories survive session deletion', () 
       ],
     });
 
-    // Delete session 1 — memories from it should survive (user-scoped)
+    // Delete session 1 — memories from session 2 must survive
     await request.delete(`/sessions/${sessToDelete}`);
   });
 
@@ -143,8 +143,7 @@ test.describe('DELETE /sessions — user memories survive session deletion', () 
     expect(memories.length).toBeGreaterThan(0);
   });
 
-  test('/recall still returns facts from the deleted session', async ({ request }) => {
-    // Memories are user-scoped — session_id becomes NULL but the row stays
+  test('/recall still returns facts from the other session', async ({ request }) => {
     const res  = await recall(request, 'What does this user love to cook?', userId, uid('probe'));
     const body = await res.json();
     const ctx  = body.context.toLowerCase();

@@ -1,13 +1,13 @@
-"""Benchmark suite — measures all 10 eval categories from task.md §9.
+"""Benchmark suite — measures all 10 eval categories.
 
 Run with:
-    pytest tests/test_benchmark.py -v -s --tb=short
+    pytest tests/integration/test_benchmark.py -v -s --tb=short
 
 Writes benchmark results to:
     benchmarks/latest.json
     (and triggers scripts/update_readme.py to patch README.md)
 
-Categories (task.md §9):
+Categories:
   1.  Recall Quality         — primary eval signal
   2.  Fact Evolution         — supersession chain correctness
   3.  Multi-hop Recall       — connecting two separate facts
@@ -27,18 +27,17 @@ import pathlib
 import subprocess
 import time
 import uuid
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
-from typing import Optional
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 import httpx
 import pytest
 
 BASE_URL  = "http://localhost:8080"
-REPO_ROOT = pathlib.Path(__file__).parent.parent
+REPO_ROOT = pathlib.Path(__file__).parents[2]
 
 # Module-level store — each category test appends its result here.
-_RESULTS: list["CategoryResult"] = []
+_RESULTS: list[CategoryResult] = []
 
 
 @dataclass
@@ -230,7 +229,6 @@ def test_cat2_fact_evolution():
                 # Chain integrity sub-check
                 total += 1
                 mems = _memories(c, uid)
-                active = [m for m in mems if m["active"]]
                 inactive = [m for m in mems if not m["active"]]
                 if inactive and any(m.get("superseded_by") for m in inactive):
                     passed += 1
@@ -479,7 +477,7 @@ def test_cat6_persistence():
         capture_output=True, timeout=90,
     )
     if sub.returncode != 0:
-        details.append(f"  ✗ docker compose restart failed")
+        details.append("  ✗ docker compose restart failed")
         result = CategoryResult(6, "Persistence (restart)", passed, total + 1, details)
         _RESULTS.append(result); _print_category(result)
         return
@@ -839,7 +837,7 @@ def test_zzz_write_benchmark_report():
     total_p = sum(r.passed for r in _RESULTS)
     total_t = sum(r.total  for r in _RESULTS)
     payload = {
-        "run_at":       datetime.now(timezone.utc).isoformat(),
+        "run_at":       datetime.now(UTC).isoformat(),
         "service_url":  BASE_URL,
         "overall": {
             "passed":  total_p,
@@ -907,8 +905,8 @@ def _print_final_table(results: list[CategoryResult]) -> None:
 
     bar = "-" * 62
     _safe_print(f"\n{'='*62}")
-    _safe_print(f"  MEMORY SERVICE BENCHMARK")
-    _safe_print(f"  {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
+    _safe_print("  MEMORY SERVICE BENCHMARK")
+    _safe_print(f"  {datetime.now(UTC).strftime('%Y-%m-%d %H:%M UTC')}")
     _safe_print(f"{'='*62}")
     _safe_print(f"  {'Category':<32}  {'Passed':>6}  {'Score':>7}  Status")
     _safe_print(f"  {bar}")

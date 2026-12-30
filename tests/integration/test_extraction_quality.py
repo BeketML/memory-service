@@ -7,6 +7,7 @@ and captures implicit facts.
 from __future__ import annotations
 
 import uuid
+
 import pytest
 
 
@@ -154,7 +155,7 @@ def test_opinion_gets_stance(client, user):
 
 def test_provenance_fields_set(client, user):
     """source_turn and source_session must be populated (provenance chain)."""
-    sid = _ingest(client, user, "I work at Notion as a PM.")
+    _ingest(client, user, "I work at Notion as a PM.")
     mems = _memories(client, user)
     for m in mems:
         assert m.get("source_turn") is not None, (

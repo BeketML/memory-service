@@ -14,9 +14,7 @@ import json
 import pathlib
 import uuid
 
-import pytest
-
-FIXTURES_DIR = pathlib.Path(__file__).parent.parent / "fixtures"
+FIXTURES_DIR = pathlib.Path(__file__).parents[2] / "fixtures"
 
 
 def _load(filename: str) -> dict:
@@ -27,16 +25,7 @@ def _load(filename: str) -> dict:
 def _ingest_turns(client, turns: list[dict], sessions: dict, user_id: str) -> None:
     for turn in turns:
         session_id = sessions.setdefault(turn["session"], f"qa-{uuid.uuid4().hex[:8]}")
-        resp = client.post("/turns", json={
-            "session_id": turn["session"] if turn["session"] in sessions else session_id,
-            "user_id":    user_id,
-            "messages":   turn["messages"],
-            "timestamp":  turn.get("timestamp", "2025-03-15T10:00:00Z"),
-            "metadata":   {},
-        })
-        # Re-read if already set
-        session_id = sessions[turn["session"]]
-        resp = client.post("/turns", json={
+        client.post("/turns", json={
             "session_id": session_id,
             "user_id":    user_id,
             "messages":   turn["messages"],
