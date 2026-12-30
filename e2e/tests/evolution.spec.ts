@@ -1,5 +1,5 @@
 /**
- * Fact evolution tests — task.md §4 "The Hard Problems"
+ * Fact evolution tests — The Hard Problems
  *
  * Covers:
  *   - Employment supersession: Stripe → Notion (separate sessions)

@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from src.retrieval.embedder import embed
-from src.retrieval.qdrant import upsert_memory
+from src.retrieval.qdrant import build_payload, upsert_memory
 from src.storage.postgres.database import get_session
 from src.storage.postgres.models import Memory
 
@@ -28,25 +28,27 @@ async def reindex() -> JSONResponse:
         )
         rows = result.scalars().all()
 
-    count = 0
+    count = failed = 0
     for row in rows:
         try:
             emb = await embed(row.canonical_text)
-            payload = {
-                "memory_id": str(row.id),
-                "user_id": row.user_id,
-                "session_id": row.session_id,
-                "type": row.type.value if hasattr(row.type, "value") else str(row.type),
-                "key": row.key,
-                "value": row.value,
-                "canonical_text": row.canonical_text,
-                "confidence": float(row.confidence),
-                "active": bool(row.active),
-                "source_turn_id": str(row.source_turn) if row.source_turn else None,
-            }
+            payload = build_payload(
+                memory_id=str(row.id),
+                user_id=row.user_id,
+                session_id=row.session_id,
+                type_=row.type.value,
+                key=row.key,
+                value=row.value,
+                canonical_text=row.canonical_text,
+                confidence=float(row.confidence),
+                active=bool(row.active),
+                source_turn_id=str(row.source_turn) if row.source_turn else None,
+                created_at=row.created_at,
+            )
             await upsert_memory(str(row.id), emb, payload)
             count += 1
         except Exception as exc:
+            failed += 1
             logger.warning("Failed to reindex memory %s: %s", row.id, exc)
 
-    return JSONResponse({"reindexed": count})
+    return JSONResponse({"reindexed": count, "failed": failed})

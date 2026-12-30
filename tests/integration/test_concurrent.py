@@ -7,8 +7,6 @@ Different user_ids → absolute isolation (no bleed).
 from __future__ import annotations
 
 import uuid
-import pytest
-
 
 # ── Cross-user isolation ──────────────────────────────────────────────────────
 
@@ -149,7 +147,6 @@ def test_same_user_three_sessions_all_visible(client):
         # All memories across all sessions should exist for this user
         resp = client.get(f"/users/{user_id}/memories")
         mems = resp.json()["memories"]
-        all_vals = " ".join(m["value"].lower() for m in mems)
 
         # At least some facts from the three turns should be extracted
         assert len(mems) >= 1, "Expected at least 1 memory across 3 sessions"

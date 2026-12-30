@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Optional
 
 from src.evolution.reconcile import reconcile_candidate
@@ -10,7 +10,7 @@ from src.extraction.llm import call_llm
 from src.extraction.parser import Candidate, make_fallback_candidate, parse_candidates
 from src.extraction.prompts import EXTRACTION_SYSTEM, EXTRACTION_USER_TEMPLATE
 from src.retrieval.embedder import embed
-from src.retrieval.qdrant import patch_payload, upsert_memory
+from src.retrieval.qdrant import build_payload, delete_by_filter, patch_payload, upsert_memory
 from src.storage.postgres.database import get_session
 from src.storage.postgres.repos import memories as mem_repo
 from src.storage.postgres.repos import sessions as sess_repo
@@ -92,50 +92,73 @@ async def ingest_turn(
     if not candidates:
         return turn_id
 
-    # Reconcile + embed + upsert Qdrant per candidate.
-    # Each candidate is wrapped in a SAVEPOINT so a failure on one candidate
-    # rolls back only that savepoint and the outer transaction continues.
+    # Reconcile inside one transaction. Each candidate has its own SAVEPOINT,
+    # so one bad candidate does not roll back the others.
+    stored: list[tuple[str, Optional[str], Candidate]] = []
     async with get_session() as session:
         for candidate in candidates:
             try:
-                async with session.begin_nested():   # SAVEPOINT
-                    new_mem_id, superseded_id = await reconcile_candidate(
+                async with session.begin_nested():
+                    new_id, superseded_id = await reconcile_candidate(
                         session,
                         candidate,
                         user_id=user_id,
                         session_id=session_id,
                         source_turn=turn_id,
                     )
-
-                if new_mem_id is None:
-                    continue  # same value restated — no new Qdrant point
-
-                emb = await embed(candidate.canonical_text)
-                payload = {
-                    "memory_id": new_mem_id,
-                    "user_id": user_id,
-                    "session_id": session_id,
-                    "type": candidate.type,
-                    "key": candidate.key,
-                    "value": candidate.value,
-                    "canonical_text": candidate.canonical_text,
-                    "confidence": candidate.confidence,
-                    "active": True,
-                    "source_turn_id": turn_id,
-                    # ISO-8601 creation time so /search can return a real timestamp.
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                }
-                await upsert_memory(new_mem_id, emb, payload)
-
-                if superseded_id:
-                    # Mark the old Qdrant point as inactive (kept for history/search)
-                    await patch_payload(superseded_id, {"active": False})
-
             except Exception as exc:
-                logger.warning(
-                    "Failed to process candidate key=%s: %s",
-                    candidate.key,
-                    exc,
-                )
+                logger.warning("Failed to store candidate key=%s: %s", candidate.key, exc)
+                continue
+            if new_id is not None:  # None: the same value was restated
+                stored.append((new_id, superseded_id, candidate))
+
+    # Index only after the commit. Qdrant never holds a memory that PostgreSQL
+    # rolled back, and an indexing failure is repairable with /admin/reindex.
+    for new_id, superseded_id, candidate in stored:
+        await _index_memory(new_id, superseded_id, candidate, user_id, session_id, turn_id)
 
     return turn_id
+
+
+async def _index_memory(
+    memory_id: str,
+    superseded_id: Optional[str],
+    candidate: Candidate,
+    user_id: Optional[str],
+    session_id: Optional[str],
+    turn_id: str,
+) -> None:
+    # Hide the old value first: a missing memory is better than a stale one.
+    if superseded_id:
+        try:
+            await patch_payload(superseded_id, {"active": False})
+        except Exception as exc:
+            logger.warning("Failed to deactivate point %s: %s", superseded_id, exc)
+
+    try:
+        embedding = await embed(candidate.canonical_text)
+        payload = build_payload(
+            memory_id=memory_id,
+            user_id=user_id,
+            session_id=session_id,
+            type_=candidate.type,
+            key=candidate.key,
+            value=candidate.value,
+            canonical_text=candidate.canonical_text,
+            confidence=candidate.confidence,
+            active=True,
+            source_turn_id=turn_id,
+            created_at=datetime.now(UTC),
+        )
+        await upsert_memory(memory_id, embedding, payload)
+
+        # Another request could replace or delete this memory during the embedding
+        # call. Then its own index update found no point, so repeat it here.
+        async with get_session() as session:
+            still_active = await mem_repo.is_active(session, memory_id)
+        if still_active is None:
+            await delete_by_filter({"memory_id": memory_id})
+        elif not still_active:
+            await patch_payload(memory_id, {"active": False})
+    except Exception as exc:
+        logger.warning("Failed to index memory %s, run /admin/reindex: %s", memory_id, exc)

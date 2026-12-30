@@ -4,6 +4,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -29,7 +30,7 @@ async def lifespan(app: FastAPI):
     await init_qdrant()
     logger.info("Qdrant ready")
     await load_models()
-    logger.info("BGE-M3 embedding models loaded")
+    logger.info("Embedding models loaded")
     logger.info("Memory Service ready on port 8080")
     yield
     logger.info("Shutting down...")
@@ -50,7 +51,7 @@ app.add_middleware(BearerAuthMiddleware)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     return JSONResponse(
         status_code=400,
-        content={"error": "Validation error", "detail": exc.errors()},
+        content={"error": "Validation error", "detail": jsonable_encoder(exc.errors())},
     )
 
 

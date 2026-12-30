@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Optional
 
 from qdrant_client.http.models import (
-    Filter,
     FieldCondition,
-    MatchValue,
-    Prefetch,
-    FusionQuery,
+    Filter,
     Fusion,
-    SparseVector,
+    FusionQuery,
+    MatchValue,
     PointStruct,
+    Prefetch,
+    SparseVector,
 )
 
 from src.config import settings
@@ -45,6 +46,36 @@ async def upsert_memory(
     )
 
 
+def build_payload(
+    *,
+    memory_id: str,
+    user_id: Optional[str],
+    session_id: Optional[str],
+    type_: str,
+    key: str,
+    value: str,
+    canonical_text: str,
+    confidence: float,
+    active: bool,
+    source_turn_id: Optional[str],
+    created_at: datetime,
+) -> dict:
+    """Payload of a memory point. Shared by ingestion and `/admin/reindex`."""
+    return {
+        "memory_id": memory_id,
+        "user_id": user_id,
+        "session_id": session_id,
+        "type": type_,
+        "key": key,
+        "value": value,
+        "canonical_text": canonical_text,
+        "confidence": confidence,
+        "active": active,
+        "source_turn_id": source_turn_id,
+        "created_at": created_at.isoformat(),
+    }
+
+
 async def patch_payload(memory_id: str, payload_update: dict) -> None:
     client = get_qdrant_client()
     await client.set_payload(
@@ -73,6 +104,10 @@ async def hybrid_search(
     session_id: Optional[str],
     limit: int,
 ) -> list[dict]:
+    if not user_id and not session_id:
+        # Without a scope the filter would match the memories of every user.
+        return []
+
     client = get_qdrant_client()
 
     must = [FieldCondition(key="active", match=MatchValue(value=True))]
@@ -130,6 +165,7 @@ async def hybrid_search(
             "key": payload.get("key", ""),
             "value": payload.get("value", ""),
             "session_id": payload.get("session_id"),
+            "source_turn_id": payload.get("source_turn_id"),
             "created_at": payload.get("created_at"),
             "metadata": payload.get("metadata", {}),
         })

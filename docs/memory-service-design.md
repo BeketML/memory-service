@@ -1,6 +1,16 @@
 # Memory Service — Design Document
 
-> AI agent memory service for the Higgsfield engineering challenge.
+> **This is the original plan, kept for history.** The [README](../README.md) describes the current state. The code differs in these points:
+>
+> - Embeddings: OpenAI `text-embedding-3-small`, local BM25 and local ColBERT v2, not one BGE-M3 model.
+> - The default extraction model is `gpt-4o`.
+> - PostgreSQL is committed before Qdrant is updated. A Qdrant failure does not roll back the facts.
+> - Deleting a session also deletes the memories from its turns.
+> - Search without `user_id` and `session_id` returns nothing.
+> - Ranking uses only the ColBERT score. Events belong to tier 2, and tier 3 contains only turns.
+> - `/recall` always returns the stable facts of a known user, also for an off-topic question.
+>
+
 > Ingests conversation turns → extracts structured knowledge → answers recall queries.
 
 ---

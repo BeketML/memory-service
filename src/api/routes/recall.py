@@ -4,7 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from src.schemas.recall import RecallRequest, RecallResponse, Citation
+from src.schemas.recall import Citation, RecallRequest, RecallResponse
 from src.services.recall import recall
 
 logger = logging.getLogger(__name__)
@@ -26,4 +26,4 @@ async def post_recall(body: RecallRequest) -> RecallResponse:
         )
     except Exception as exc:
         logger.exception("Recall failed: %s", exc)
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail="Service temporarily unavailable") from exc

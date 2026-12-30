@@ -3,11 +3,12 @@
 After POST /turns returns 201, extracted memories must be immediately
 queryable via /recall and /users/{id}/memories — no sleep, no polling.
 
-This is the "no eventual consistency" guarantee from task.md §5.
+This is the "no eventual consistency" guarantee.
 """
 from __future__ import annotations
 
 import uuid
+
 import pytest
 
 

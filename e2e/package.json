@@ -1,7 +1,7 @@
 {
   "name": "memory-service-e2e",
   "version": "1.0.0",
-  "description": "Playwright API tests for the memory service (task.md contract)",
+  "description": "Playwright API tests for the memory service",
   "scripts": {
     "test": "playwright test",
     "test:report": "playwright show-report"

@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from src.config import settings
 from src.retrieval.embedder import embed
 from src.retrieval.qdrant import hybrid_search
 

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.storage.postgres.models import Memory, MemoryType
 
+
 def _memory_row(row: Memory, fields: str = "full") -> dict[str, Any]:
     base: dict[str, Any] = {
         "id": row.id,
@@ -155,28 +156,9 @@ async def set_superseded_by(
     )
 
 
-async def supersede_memory(
-    session: AsyncSession,
-    old_id: str,
-    new_id: str,
-) -> None:
-    """Atomically deactivate old and link superseded_by.
-
-    Only correct when the new memory is inserted in the same flush cycle and
-    the old memory is NOT a fact/preference that would hit the partial unique
-    index.  For fact/preference supersession use deactivate_memory + flush
-    + insert_memory + set_superseded_by instead.
-    """
-    await session.execute(
-        update(Memory)
-        .where(Memory.id == uuid.UUID(old_id))
-        .values(
-            active=False,
-            superseded_by=uuid.UUID(new_id),
-            valid_to=func.now(),
-            updated_at=func.now(),
-        )
-    )
+async def is_active(session: AsyncSession, memory_id: str) -> Optional[bool]:
+    """Return None if the memory does not exist."""
+    return await session.scalar(select(Memory.active).where(Memory.id == uuid.UUID(memory_id)))
 
 
 async def bump_confidence(

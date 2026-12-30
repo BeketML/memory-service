@@ -1,5 +1,5 @@
 /**
- * Multi-hop recall tests — task.md §9 probe queries
+ * Multi-hop recall tests
  *
  * "What city does the user with the dog named Biscuit live in?" requires
  * connecting two separate facts (pet.name + location.city) for the same user.

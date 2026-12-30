@@ -1,5 +1,30 @@
 # Changelog
 
+## v7 - Bug fixes, unit tests and CI
+
+**Fixed**
+
+- `/recall` citations contained the memory ID instead of the ID of the source turn.
+- `/search` without `user_id` and `session_id` searched the memories of all users. It now returns an empty list.
+- The bundled Qdrant 1.9 did not support the Query API and multivectors that the code uses. Docker Compose now starts version 1.13. If you have an old `qdata` volume, delete it and run `/admin/reindex`.
+- Query rewriting did not work with OpenAI: JSON mode returns an object, but the code expected a list.
+- Qdrant was updated before the PostgreSQL commit. A failed commit could leave memories that exist only in the index.
+- `DELETE /sessions/{id}` deleted memories in PostgreSQL but not in the index, so `/recall` could return deleted facts.
+- Deletion returned success when the index still contained the data. It now returns `503`.
+- `/admin/reindex` lost the creation time of memories. It also reports the number of failures now.
+- The context could be larger than `max_tokens`, because titles and dates were not counted.
+- An empty query, session ID or message list caused a `500` error instead of `400`.
+- Error responses contained internal exception text.
+- The bearer token is compared in constant time.
+
+**Note for old installations:** the Docker Compose project name is now `memory-service`, so Compose creates new volumes.
+
+**Added:** unit tests that need no services, a CI workflow and a Ruff configuration.
+
+**Changed:** tests that need a running service are now in `tests/integration`. The README describes the embedding models that the code really uses.
+
+---
+
 ## v1 — Initial architecture: Postgres SoT + Qdrant derived index
 
 **What changed:** Established the two-store architecture. PostgreSQL is the system of record (turns, memories, supersession chains, provenance). Qdrant is a derived index for hybrid retrieval. Extraction via LLM (gpt-4o-mini), embeddings via BGE-M3 (local, dense+sparse+ColBERT).
@@ -24,7 +49,7 @@
 
 **What changed:** Replaced vanilla cosine top-k with BGE-M3's three-vector hybrid pipeline. Dense (1024-d, semantic) + sparse (lexical IDF weights) retrieval legs, fused via Reciprocal Rank Fusion, then reranked by ColBERT MaxSim (late interaction, token-level). All three happen in a single Qdrant Query API call using nested Prefetch.
 
-**Why:** Pure embedding search blurs exact tokens ("Biscuit" → semantically similar to other pet names but not exact). BM25/sparse catches keyword-heavy queries. ColBERT reranks the fused candidates at much higher quality than pooled-vector cosine. The task brief explicitly says "vanilla cosine top-k will not score well."
+**Why:** Pure embedding search blurs exact tokens ("Biscuit" → semantically similar to other pet names but not exact). BM25/sparse catches keyword-heavy queries. ColBERT reranks the fused candidates at much higher quality than pooled-vector cosine.
 
 **Result:** Multi-hop query "What city does the user with the dog named Biscuit live in?" works because sparse hits `Biscuit` exactly; both `pet.name` and `location.city` are active facts for the same user, and the assembler includes both.
 

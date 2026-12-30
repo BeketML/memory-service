@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 import logging
+
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http.models import (
     Distance,
-    VectorParams,
-    SparseVectorParams,
     Modifier,
-    MultiVectorConfig,
     MultiVectorComparator,
+    MultiVectorConfig,
     PayloadSchemaType,
+    SparseVectorParams,
+    VectorParams,
 )
 
 from src.config import settings

@@ -1,5 +1,5 @@
 /**
- * Malformed input tests — task.md §5 "Resilience"
+ * Malformed input tests — Resilience
  *
  * Service must:
  *   • Return 4xx on bad input — never crash

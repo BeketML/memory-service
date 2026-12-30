@@ -1,6 +1,6 @@
-"""Contract roundtrip tests — eval category #10: Contract Compliance.
+"""Contract roundtrip tests — API contract.
 
-Covers all 7 endpoints from task.md §3:
+Covers all 7 endpoints:
   GET  /health
   POST /turns            → 201  { id }
   POST /recall           → 200  { context, citations[] }
@@ -12,8 +12,8 @@ Covers all 7 endpoints from task.md §3:
 from __future__ import annotations
 
 import uuid
-import pytest
 
+import pytest
 
 # ── /health ───────────────────────────────────────────────────────────────────
 
@@ -221,7 +221,7 @@ def test_search_200_shape(client, unique_user, unique_session):
 # ── GET /users/{id}/memories ──────────────────────────────────────────────────
 
 def test_memories_all_required_fields(client, unique_user, unique_session):
-    """All task.md contract fields must be present on every memory row."""
+    """All contract fields must be present on every memory row."""
     client.post("/turns", json={
         "session_id": unique_session,
         "user_id": unique_user,

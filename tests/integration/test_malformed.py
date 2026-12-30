@@ -8,8 +8,6 @@ Service must:
 """
 from __future__ import annotations
 
-import pytest
-
 
 def _health_ok(client) -> bool:
     try:

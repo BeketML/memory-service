@@ -25,4 +25,4 @@ async def post_search(body: SearchRequest) -> SearchResponse:
         )
     except Exception as exc:
         logger.exception("Search failed: %s", exc)
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail="Service temporarily unavailable") from exc

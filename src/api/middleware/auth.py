@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hmac
+
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -23,7 +25,7 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
             )
 
         token = auth_header[len("Bearer "):]
-        if token != settings.memory_auth_token:
+        if not hmac.compare_digest(token.encode(), settings.memory_auth_token.encode()):
             return JSONResponse(
                 status_code=401,
                 content={"error": "Invalid bearer token"},
